@@ -1,6 +1,6 @@
 Package: normpipe
 Type: Package
-Title: Population-Referenced Norms with Two Layers of Uncertainty for Any Questionnaire
+Title: Population-Referenced Norms with Two Levels of Uncertainty
 Version: 1.0.0
 Authors@R: c(
     person("Johannes", "Zimmermann", email = "jz@uni-kassel.de",

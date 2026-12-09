@@ -88,6 +88,13 @@ help pages (section "Lifecycle") say what this covers. An output folder of
   depend on the random-number state or on the cache, and that unknown keys
   and misaligned samples are caught.
 
+## Title
+
+* The package is now titled "Population-Referenced Norms with Two Levels of
+  Uncertainty" (before: "... with Two Layers of Uncertainty for Any
+  Questionnaire"). The title, the citation and the package help page were
+  changed; no code and no result is affected.
+
 # normpipe 0.4.1
 
 Three corrections to what a draw frame contributes to the intervals and to

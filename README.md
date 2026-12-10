@@ -1,6 +1,6 @@
 # normpipe
 
-Population-referenced norms with two layers of uncertainty for self-report
+Population-referenced norms with two levels of uncertainty for self-report
 questionnaires.
 
 normpipe turns a weighted reference sample (or published frequency tables)

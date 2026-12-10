@@ -1,4 +1,4 @@
-#' normpipe: population-referenced norms with two layers of uncertainty
+#' normpipe: population-referenced norms with two levels of uncertainty
 #'
 #' normpipe derives norm tables for self-report questionnaires from a weighted
 #' reference sample (or from published frequency tables), for any groups of

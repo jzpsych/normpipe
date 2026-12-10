@@ -4,7 +4,7 @@
 \name{normpipe-package}
 \alias{normpipe}
 \alias{normpipe-package}
-\title{normpipe: population-referenced norms with two layers of uncertainty}
+\title{normpipe: population-referenced norms with two levels of uncertainty}
 \description{
 normpipe derives norm tables for self-report questionnaires from a weighted
 reference sample (or from published frequency tables), for any groups of

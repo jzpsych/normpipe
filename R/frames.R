@@ -17,8 +17,13 @@
 #                       weights (the default route)
 #   frequency_frame()   the same from a table of counts per score and cell,
 #                       for published or aggregated data (no item data)
-#   project_outcome()   posterior predictive draws of a transfer model
-#                       (transfer.R, optional)
+#   project_outcome()   predictive distributions of the reference
+#                       respondents under a transfer model (optional). Its
+#                       rows are pseudo-respondents: one per combination of
+#                       the group variables and attainable score in every
+#                       draw (shape NA); the respondents themselves are in
+#                       the attribute "persons" of the frame (id, group
+#                       variables, weight), from which n and n_eff are taken.
 #
 # BAYESIAN BOOTSTRAP WITH A DIRICHLET PRIOR. In every draw
 # the weight of a row is replaced by weight / shape * Gamma(shape):
@@ -195,23 +200,39 @@ bootstrap_frame <- function(obs, n_boot, seed) {
   }))
 }
 
-#' Compact on-disk form of a frame (person rows once + score/weight matrices)
+#' Compact on-disk form of a frame (rows once + score/weight matrices)
+#'
+#' A frame of predictive distributions (project_outcome(), attribute
+#' "persons") has several rows per id, one per attainable score, and the
+#' same scores in every draw: they are stored once, and the persons with
+#' them.
 #' @noRd
 frame_compact <- function(fr) {
-  fr <- arrange(fr, .data$.draw, .data$id)
+  persons <- attr(fr, "persons")
+  fr <- if (is.null(persons)) arrange(fr, .data$.draw, .data$id) else
+    arrange(fr, .data$.draw, .data$id, .data$score)
   draws <- sort(unique(fr$.draw))
   meta <- fr %>% filter(.data$.draw == draws[1]) %>%
     select(-"score", -"weight", -".draw")
   n <- nrow(meta)
   stopifnot(nrow(fr) == n * length(draws))
-  list(meta = meta, draws = draws,
-       score = matrix(fr$score, n, length(draws)),
-       weight = matrix(fr$weight, n, length(draws)))
+  score <- matrix(fr$score, n, length(draws))
+  out <- list(meta = meta, draws = draws, score = score,
+              weight = matrix(fr$weight, n, length(draws)))
+  if (!is.null(persons)) {
+    stopifnot(all(score == score[, 1]))
+    out$score <- score[, 1, drop = FALSE]
+    out$persons <- persons
+  }
+  out
 }
 
 frame_long <- function(x) {
   n <- nrow(x$meta); D <- length(x$draws)
-  bind_cols(x$meta[rep(seq_len(n), times = D), ],
-            tibble(.draw = rep(x$draws, each = n),
-                   score = as.vector(x$score), weight = as.vector(x$weight)))
+  score <- if (ncol(x$score) == 1L && D > 1L) rep(x$score[, 1], times = D) else as.vector(x$score)
+  out <- bind_cols(x$meta[rep(seq_len(n), times = D), ],
+                   tibble(.draw = rep(x$draws, each = n),
+                          score = score, weight = as.vector(x$weight)))
+  if (!is.null(x$persons)) attr(out, "persons") <- x$persons
+  out
 }

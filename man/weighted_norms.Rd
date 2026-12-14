@@ -19,7 +19,7 @@ norms_all_cells(fr, s, inst)
 }
 \arguments{
 \item{fr}{Draw frame ([direct_frame()], [frequency_frame()] or the
-projection of the transfer module).}
+projection of the transfer module, [project_outcome()]).}
 
 \item{s}{Scale specification ([get_scale()]).}
 
@@ -39,7 +39,9 @@ the transformation to the norm scale.}
 `weighted_norms()`: tibble with the cell variables, `raw`,
   `pctl_med`, `pctl_lo`, `pctl_hi`, `T`, `T_lo`, `T_hi`, `n_eff` (Kish
   effective N of the respondents' weights, averaged over the draws) and
-  `n`. `norms_all_cells()`: list with
+  `n`. For a frame of predictive distributions ([project_outcome()]),
+  `n_eff` and `n` are those of the respondents in its attribute
+  `"persons"`. `norms_all_cells()`: list with
   `cells` (all configured cells) and `overall`.
 }
 \description{

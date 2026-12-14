@@ -485,13 +485,19 @@ stage_transfer <- function(ctx) {
 
 # ---- frames per outcome ----------------------------------------------------------
 
+# Version of the projection of a transfer outcome. It enters the frame key of
+# the transfer route only, so that a change of the projection recomputes the
+# projected scales and leaves the results of the other routes in place.
+#   2 (normpipe 1.1.0): whole predictive distributions instead of drawn scores
+PROJECTION_SCHEMA <- 2L
+
 frame_key <- function(ctx, o, suffix = "") {
   inst <- ctx$inst
   route <- if (nzchar(suffix)) "transfer" else ctx$reg$route[ctx$reg$outcome == o]
   src <- switch(route,
     direct = ref_data_key(ctx, o),
     frequency = cache_key(ctx$freq[[o]]),
-    transfer = cache_key(file_key(ctx, paste0("transfer_", o, suffix)), ref_data_key(ctx),
+    transfer = cache_key(PROJECTION_SCHEMA, file_key(ctx, paste0("transfer_", o, suffix)), ref_data_key(ctx),
                          inst$transfer[c("n_draws", "projection_level", "bootstrap_weights", "bridge")]))
   cache_key(CACHE_SCHEMA[["frame"]], route, src, scale_key(inst, o), groups_part(inst, "frame"),
             inst$uncertainty[c("n_boot", "prior_mass")], late_opts(inst, "seed"))
@@ -501,6 +507,7 @@ legacy_frame_key <- function(ctx, o, suffix = "") {
   inst <- ctx$inst
   if (!is.null(inst$uncertainty$seed)) return(NULL)
   route <- if (nzchar(suffix)) "transfer" else ctx$reg$route[ctx$reg$outcome == o]
+  if (route == "transfer") return(NULL)     # the projection changed in 1.1.0 (PROJECTION_SCHEMA)
   src <- switch(route,
     direct = ctx$key_p0_legacy,
     frequency = cache_key(ctx$freq[[o]]),

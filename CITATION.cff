@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "To cite normpipe, cite the version you used."
 type: software
 title: "normpipe: Population-Referenced Norms with Two Levels of Uncertainty"
-version: 1.0.0
+version: 1.1.0
 license: GPL-3.0-only
 repository-code: "https://github.com/jzpsych/normpipe"
 authors:

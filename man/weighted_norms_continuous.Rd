@@ -17,7 +17,7 @@ weighted_norms_continuous(
 }
 \arguments{
 \item{fr}{Draw frame ([direct_frame()], [frequency_frame()] or the
-projection of the transfer module).}
+projection of the transfer module, [project_outcome()]).}
 
 \item{s}{Scale specification ([get_scale()]).}
 
@@ -49,7 +49,10 @@ up to `max_half_width`. This is done separately for every combination of
 the categorical variables in `groups$continuous$by` (default: all
 categorical group variables, e.g. per gender), or pooled when there is
 none. Pseudo-observations of the prior carry their own values of the
-variable, so they enter the kernel like everybody else.
+variable, so they enter the kernel like everybody else. For a frame of
+predictive distributions ([project_outcome()]) the local effective sample
+size is that of the respondents in its attribute `"persons"`, and every
+row is weighted by the kernel at its own value of the variable.
 }
 \section{Lifecycle}{
 

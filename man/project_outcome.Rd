@@ -11,7 +11,9 @@ project_outcome(
   n_draws = 500,
   level = NULL,
   bootstrap_weights = FALSE,
-  vars = NULL
+  vars = NULL,
+  type = c("distribution", "draws"),
+  shift = 0
 )
 }
 \arguments{
@@ -25,7 +27,7 @@ frames, one per completed data set of the reference sample
 
 \item{s}{Scale specification ([get_scale()]).}
 
-\item{n_draws}{Number of posterior predictive draws per respondent.}
+\item{n_draws}{Number of posterior draws.}
 
 \item{level}{Level of `sample` at which the reference sample is projected:
 a donor sample, or `"average"` (the mean of the sample effects over all
@@ -38,19 +40,62 @@ as well as the uncertainty of the transfer model.}
 
 \item{vars}{Columns of `pred_frame` that the draw frame carries (the
 variables of the norm groups); default: every column that is neither a
-bridge score, `id`, `weight` nor `sample`.}
+bridge score, `id`, `weight` nor `sample`. With `type = "distribution"`
+the frame has one row per combination of their values and attainable
+score in every draw, so they should take few distinct values (e.g. age
+in years).}
+
+\item{type}{`"distribution"` (default): every respondent enters with the
+whole predictive distribution. `"draws"`: one drawn score per respondent
+and posterior draw (see Details).}
+
+\item{shift}{Shift of the predicted location in residual standard
+deviations of the model (the latent standard deviation of a cumulative
+model, `sigma` of a gaussian or skew-normal model), for sensitivity
+analyses of the assumption that the donors' model holds in the
+reference population. Positive values give higher scores. Default 0;
+only with `type = "distribution"`, and not for the beta-binomial family.}
 }
 \value{
-Draw frame (see [direct_frame()]).
+Draw frame (see [direct_frame()]); with `type = "distribution"`
+  with the attribute `"persons"` (see Details).
 }
 \description{
-Posterior predictive draws of the unobserved part of the outcome for every
-reference respondent, plus the respondent's observed part, snapped to the
-attainable scores. The result is the draw frame of the outcome.
+For every posterior draw of the transfer model, the predictive
+distribution of the outcome is computed for every reference respondent:
+the distribution of the unobserved part of the score under the parameters
+of the draw, shifted by the respondent's observed part and placed on the
+attainable scores. The weighted mixture of these distributions is the
+score distribution of the population in that draw. The result is the draw
+frame of the outcome.
+}
+\details{
+With `type = "distribution"` (the default since normpipe 1.1.0) every
+respondent enters a draw with the whole predictive distribution. The
+spread of the predictive distribution is part of the population
+distribution and not an uncertainty about it, so the norm band then
+contains the sampling error of the reference sample
+(`bootstrap_weights`) and the uncertainty of the model parameters, and
+nothing else. The rows of the draw frame are pseudo-respondents: one row
+per combination of the carried variables (`vars`) and attainable score in
+every draw, whose weight is the summed weight of the respondents of that
+combination times their probability of the score. The respondents
+themselves (`id`, the carried variables, `weight`) are kept in the
+attribute `"persons"` of the frame, from which the norm functions take
+`n` and `n_eff`.
+
+With `type = "draws"` one score per respondent is drawn in every posterior
+draw (the behaviour of normpipe 1.0.0). These draws are what a posterior
+predictive check of the model needs. A norm band computed from them also
+contains the randomness of the drawn scores and is too wide for a norm
+value (Reiter, 2008, Biometrika, 95, 933-946).
 }
 \section{Lifecycle}{
 
 Stable since normpipe 1.0.0: the name, the arguments and the documented
-parts of the result are kept; later versions only add to them.
+parts of the result are kept; later versions only add to them. The
+arguments `type` and `shift` were added in normpipe 1.1.0; the change of
+the default from drawn scores to predictive distributions is listed in
+NEWS.md under "Changes to results".
 }
 

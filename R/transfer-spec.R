@@ -38,7 +38,7 @@
 #                                        # also projected without their own
 #                                        # bridge items
 #   outcomes: {<outcome>: {formula, family, adapt_delta, ...}}  # overrides
-#   n_draws: 500                 # posterior predictive draws per respondent
+#   n_draws: 500                 # posterior draws of the projection
 #   adapt_delta: 0.95, max_treedepth: 10, chains: 4, iter: 2000
 #   backend: cmdstanr | rstan    # default: cmdstanr when installed, else rstan
 # ==============================================================================

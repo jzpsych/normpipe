@@ -1,3 +1,59 @@
+# normpipe 1.1.0
+
+## Changes to results
+
+* **Norm bands of scales on the transfer route are narrower, and their norm
+  values change slightly.** `project_outcome()` drew one score per reference
+  respondent in every posterior draw and applied the Bayesian bootstrap to
+  these drawn scores. The randomness of the drawn scores then entered the
+  norm band, although it is part of the population distribution and not an
+  uncertainty about a norm value (Reiter, 2008, Biometrika, 95, 933-946):
+  the band was too wide, by a factor of about 1.3 in overall tables and more
+  in small cells. The projection now computes the
+  whole predictive distribution of every respondent in every posterior draw
+  and mixes these distributions with the bootstrap weights. The band then
+  contains the sampling error of the reference sample and the uncertainty of
+  the model parameters, and nothing else. Norm values of transfer scales
+  change slightly, because they no longer carry the Monte Carlo error of the
+  drawn scores. Frames, norms, continuous norms and intervals of
+  transfer scales are recomputed on the next run; the fitted transfer
+  models and all results of the direct and the frequency route are kept.
+  `n_eff` of a transfer scale is now the Kish effective N of the
+  respondents' weights themselves; in 1.0.0 it was computed from their
+  bootstrap weights averaged over the draws and was lower by up to about
+  1 %. In the continuous norms of transfer scales, the kernel half-width
+  can therefore be one step smaller at single values of the variable.
+  The band states how precisely a norm value is estimated if the model of
+  the donors holds in the reference population. It does not widen with a
+  weaker bridge as such: a weaker bridge moves the weight from the sampling
+  error of the reference sample to that of the donors.
+
+## New
+
+* `project_outcome(type = )`: `"distribution"` (default) as described above;
+  `"draws"` gives one drawn score per respondent and posterior draw, as in
+  1.0.0, for posterior predictive checks.
+* `project_outcome(shift = )` shifts the predicted location by a number of
+  residual standard deviations of the transfer model, for sensitivity
+  analyses of the assumption that the model of the donors holds in the
+  reference population (delta adjustment).
+* A draw frame of predictive distributions has one row per combination of
+  the group variables and attainable score in every draw; the respondents
+  (`id`, group variables, `weight`) are in its attribute `"persons"`, from
+  which `weighted_norms()` and `weighted_norms_continuous()` take `n`,
+  `n_eff` and the local effective sample size.
+
+## Fixes
+
+* Projection at `projection_level: average` with drawn scores: the
+  thresholds of a cumulative model and `alpha` of a skew-normal model were
+  taken from the posterior in the order in which the draws were sampled,
+  the linear predictor in ascending order of the draws, so that the two did
+  not belong to the same draw. Draw ids are now sorted. Runs with a donor
+  sample as projection level were not affected.
+* `weighted_norms_continuous()` selects the rows of a draw once instead of
+  once per value of the continuous variable (same results, faster).
+
 # normpipe 1.0.0
 
 From this version on, the package changes only by addition: configuration

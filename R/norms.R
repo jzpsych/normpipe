@@ -51,7 +51,7 @@ wecdf_at <- function(score, weight, grid, convention = "midpoint") {
 #' `"cumulative"`, PR = P(X <= x), the relative cumulative frequency.
 #'
 #' @param fr Draw frame ([direct_frame()], [frequency_frame()] or the
-#'   projection of the transfer module).
+#'   projection of the transfer module, [project_outcome()]).
 #' @param s Scale specification ([get_scale()]).
 #' @param inst Instrument ([read_instrument()]).
 #' @param cells Character vector of cell variables; `character(0)` gives the
@@ -63,7 +63,9 @@ wecdf_at <- function(score, weight, grid, convention = "midpoint") {
 #' @return `weighted_norms()`: tibble with the cell variables, `raw`,
 #'   `pctl_med`, `pctl_lo`, `pctl_hi`, `T`, `T_lo`, `T_hi`, `n_eff` (Kish
 #'   effective N of the respondents' weights, averaged over the draws) and
-#'   `n`. `norms_all_cells()`: list with
+#'   `n`. For a frame of predictive distributions ([project_outcome()]),
+#'   `n_eff` and `n` are those of the respondents in its attribute
+#'   `"persons"`. `norms_all_cells()`: list with
 #'   `cells` (all configured cells) and `overall`.
 #' @section Lifecycle:
 #' Stable since normpipe 1.0.0: the name, the arguments and the documented
@@ -77,16 +79,27 @@ weighted_norms <- function(fr, s, inst, cells = cell_vars(inst),
   if (n_bad > 0) stop("weighted_norms(): ", n_bad, " rows with NA score or weight.")
   grid <- s$grid
   sc <- inst$norm_scale
+  persons <- attr(fr, "persons")
   fr <- add_groups(fr, inst)
   fr <- fr[in_groups(fr, inst, cells), , drop = FALSE]
   if (!length(cells)) fr$.cell <- "overall"
   grp <- if (length(cells)) cells else ".cell"
-  # effective N of a cell: every draw of a draw frame carries bootstrap
-  # weights, so the weights of a person are averaged over the draws first
-  neff <- fr %>% filter(.data$shape >= 1) %>%
-    group_by(across(all_of(grp)), .data$id) %>%
-    summarise(w = mean(.data$weight), .groups = "drop_last") %>%
-    summarise(n_eff = sum(.data$w)^2 / sum(.data$w^2), n = n(), .groups = "drop")
+  neff <- if (!is.null(persons)) {
+    # frame of predictive distributions: its rows are pseudo-respondents,
+    # the respondents and their weights are in the attribute "persons"
+    persons <- add_groups(persons, inst)
+    persons <- persons[in_groups(persons, inst, cells), , drop = FALSE]
+    if (!length(cells)) persons$.cell <- "overall"
+    persons %>% group_by(across(all_of(grp))) %>%
+      summarise(n_eff = sum(.data$weight)^2 / sum(.data$weight^2), n = n(), .groups = "drop")
+  } else {
+    # effective N of a cell: every draw of a draw frame carries bootstrap
+    # weights, so the weights of a person are averaged over the draws first
+    fr %>% filter(.data$shape >= 1) %>%
+      group_by(across(all_of(grp)), .data$id) %>%
+      summarise(w = mean(.data$weight), .groups = "drop_last") %>%
+      summarise(n_eff = sum(.data$w)^2 / sum(.data$w^2), n = n(), .groups = "drop")
+  }
   out <- fr %>%
     group_by(across(all_of(grp)), .data$.draw) %>%
     reframe(raw = grid, pctl = wecdf_at(.data$score, .data$weight, grid, convention)) %>%
@@ -124,7 +137,10 @@ norms_all_cells <- function(fr, s, inst) {
 #' the categorical variables in `groups$continuous$by` (default: all
 #' categorical group variables, e.g. per gender), or pooled when there is
 #' none. Pseudo-observations of the prior carry their own values of the
-#' variable, so they enter the kernel like everybody else.
+#' variable, so they enter the kernel like everybody else. For a frame of
+#' predictive distributions ([project_outcome()]) the local effective sample
+#' size is that of the respondents in its attribute `"persons"`, and every
+#' row is weighted by the kernel at its own value of the variable.
 #'
 #' @inheritParams weighted_norms
 #' @param values Target values of the continuous variable (default: the
@@ -149,6 +165,7 @@ weighted_norms_continuous <- function(fr, s, inst, values = inst$groups$continuo
   if (!is.null(ages)) values <- ages
   k <- cont$kernel; cv <- cont$variable; sc <- inst$norm_scale
   grid <- s$grid
+  persons_all <- attr(fr, "persons")
   fr <- fr[!is.na(fr[[cv]]), , drop = FALSE]
   by <- cont$by
   # one row per combination of the `by` groups, in the configured order
@@ -158,7 +175,13 @@ weighted_norms_continuous <- function(fr, s, inst, values = inst$groups$continuo
     pg <- fr
     for (b in by) pg <- pg[!is.na(pg[[b]]) & pg[[b]] == combos[[b]][ci], , drop = FALSE]
     draws <- sort(unique(pg$.draw))
-    persons <- pg %>% group_by(.data$id) %>%
+    rows_of_draw <- split(seq_len(nrow(pg)), factor(pg$.draw, levels = draws))
+    persons <- if (!is.null(persons_all)) {
+      # frame of predictive distributions: the respondents are in "persons"
+      pp <- persons_all[!is.na(persons_all[[cv]]), , drop = FALSE]
+      for (b in by) pp <- pp[!is.na(pp[[b]]) & pp[[b]] == combos[[b]][ci], , drop = FALSE]
+      tibble(.x = pp[[cv]], w_bar = pp$weight)
+    } else pg %>% group_by(.data$id) %>%
       summarise(.x = first(.data[[cv]]), w_bar = mean(.data$weight), .groups = "drop")
     map_dfr(values, \(a) {
       hw <- k$half_width0
@@ -169,10 +192,9 @@ weighted_norms_continuous <- function(fr, s, inst, values = inst$groups$continuo
         if (neff >= k$min_neff || hw >= k$max_half_width) break
         hw <- hw + 1
       }
-      kv <- setNames(kern, persons$id)
-      pa <- pg %>% mutate(w = .data$weight * kv[as.character(.data$id)]) %>%
-        filter(.data$w > 0)
-      P <- sapply(draws, \(d) { x <- pa[pa$.draw == d, ]; wecdf_at(x$score, x$w, grid, convention) })
+      # kernel weight of a row from its own value of the variable
+      wk_row <- pg$weight * pmax(0, 1 - ((pg[[cv]] - a) / hw)^2)
+      P <- sapply(rows_of_draw, \(r) { r <- r[wk_row[r] > 0]; wecdf_at(pg$score[r], wk_row[r], grid, convention) })
       P <- matrix(P, nrow = length(grid))
       out <- tibble(.x = a, half_width = hw, n_eff_local = neff, raw = grid,
                     pctl_med = apply(P, 1, median),

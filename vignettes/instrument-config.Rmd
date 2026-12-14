@@ -196,7 +196,7 @@ documentation; with another scale, read the name of that scale instead.
 | `pctl_convention` | `midpoint` or `cumulative` [`midpoint`] |
 | `n_mc` | Monte Carlo draws per summed score for the intervals of bifactor and composite scales [1500] |
 | `seed` | a number from which the seeds of all random steps are derived [none: every step has a fixed seed of its own] |
-| `n_draws` | accepted for compatibility; the number of posterior predictive draws of a transfer scale is `transfer$n_draws` [500] |
+| `n_draws` | accepted for compatibility; the number of posterior draws of a transfer scale is `transfer$n_draws` [500] |
 
 Every random step of the pipeline (bootstrap draws, imputation, projection
 and fit of a transfer model, item-parameter draws, Monte Carlo of the
@@ -311,7 +311,7 @@ did not answer all items of some scales.
 | `exclude` | per outcome, bridge ids left out of the predictors, e.g. `{full_x: [a2]}` |
 | `crosscheck` | directly observed outcomes that are additionally projected without their own bridge items; the comparison with the direct norms is written to `transfer_crosscheck.csv` |
 | `outcomes` | per-outcome overrides (a key given here replaces the global one as a whole; unknown keys are an error) of `formula`, `sigma`, `phi`, `disc`, `family`, `exclude`, `adapt_delta`, `max_treedepth`, `chains`, `iter`, `prior_b`, `prior_b_phi`, `prior_b_disc`, `priors`, `init`, `select_rhat` |
-| `n_draws` | posterior predictive draws per reference respondent [500] |
+| `n_draws` | posterior draws of the transfer model in the projection [500] |
 | `adapt_delta`, `max_treedepth` | sampler settings passed to brms [0.95, 10] |
 | `chains`, `iter` | number of chains and iterations per chain [4, 2000] |
 | `prior_b` | prior of the regression coefficients of the mean model [`normal(0, 1)`; `normal(0, 1.5)` on the logit scale of the beta-binomial and the cumulative family] |
@@ -349,17 +349,33 @@ and are never predicted, whatever the family: the model describes only the
 part of the outcome that is not observed (the outcome minus the weighted
 observed items in the donor samples; for the beta-binomial and the
 cumulative family the sum of the unobserved items), and the projection adds each reference
-respondent's observed part to every posterior predictive draw of the rest.
-The rest carries the parameter and residual uncertainty, the observed part is
-data. An observed item the respondent skipped is drawn anew in every draw from
+respondent's observed part to the predictive distribution of the rest.
+The observed part is data. An observed item the respondent skipped is drawn anew in every draw from
 its distribution in the donor samples given the answered item of the same
 bridge block; with `missing: {method: impute}` it is taken from the
 completed data sets instead, like every other skipped item. That observed
 items are never predicted is fixed; it has no switch.
 
-The posterior predictive draws for the reference
-sample, evaluated at the projection level of `sample` and combined with
-Bayesian-bootstrap weights, form the draw frame of the scale. Reference
+The projection computes, for every posterior draw of the model, the
+predictive distribution of the scale score of every reference respondent,
+evaluated at the projection level of `sample`. The weighted mixture of these
+distributions is the score distribution of the population in that draw, and
+the weights carry Bayesian-bootstrap draws (`bootstrap_weights`). Every
+respondent enters with the whole predictive distribution and not with one
+drawn score: the spread of the predictive distribution is part of the
+population distribution and not an uncertainty about it. The norm band of a
+transfer scale therefore contains two sampling errors, that of the reference
+sample and that of the model parameters estimated in the donor samples. If
+the bridge predicted a scale perfectly, the band would equal that of a
+directly observed scale. If the bridge did not predict a scale at all, the
+norms would be those of the donors, weighted to the composition of the
+reference sample on the variables of the model, and the band would reflect
+only how precisely the donors determine their own distribution. The band
+states how precisely a norm value is estimated if the model of the donors
+holds in the reference population; it does not cover a violation of that
+assumption (see `shift` of `project_outcome()` for sensitivity analyses).
+The draw frame of the scale has one row per combination of the group
+variables and attainable score in every draw. Reference
 respondents with a missing value on a variable of the norm groups, or with
 a category that does not occur in the donor samples, cannot be projected and are left out of the transfer
 scales. With cmdstanr, CmdStan must be installed

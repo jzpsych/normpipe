@@ -1,3 +1,41 @@
+# normpipe 1.1.1
+
+## Changes to results
+
+* **The limits of the score-conditional and the integrated intervals are no
+  longer rounded to grid points.** Norm values and norm bands are unchanged.
+  Three things change in the intervals:
+  * For graded response scales, `conditional_tables()` took the limits of
+    the score-conditional interval at points of the latent grid (steps of
+    0.05, about 0.2 to 0.3 T). The limits were right on average, but single
+    limits were off by up to about 0.3 T. They are now interpolated within
+    the grid.
+  * `integrated_intervals()` placed the cumulated posterior at the grid
+    points instead of the upper edges of the grid cells, which shifted both
+    limits of the integrated interval downwards by about 0.1 to 0.2 T, and
+    it rounded the limits up to the grid of standard scores (0.1 T). Both
+    are corrected, and the limits are interpolated.
+  * For bifactor and composite scales, the limits of the score-conditional
+    interval were quantiles of `n_mc` sampled true scores (default 1500) and
+    carried a Monte Carlo error of about 0.1 to 0.4 T, several times that of
+    the integrated interval, which pools the draws of all parameter draws.
+    `conditional_tables()` now takes as many draws as the integrated
+    interval has in total (`n_mc` times `n_param_draws`).
+
+  Before these corrections, the integrated interval could come out narrower
+  than the score-conditional one in single rows, although it adds the
+  uncertainty of the norms and of the item parameters. Score-conditional and
+  integrated intervals of all scales are recomputed on the next run; all
+  other results are kept. The score-conditional intervals of bifactor and
+  composite scales take about as long to compute as their integrated
+  intervals.
+
+## New
+
+* `conditional_tables(n_mc = )` and `integrated_intervals(n_mc = )` are
+  arguments of their own (before, `n_mc` was passed through `...`) and take
+  their defaults from the instrument.
+
 # normpipe 1.1.0
 
 ## Changes to results

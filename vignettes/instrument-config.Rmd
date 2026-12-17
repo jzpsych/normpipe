@@ -208,9 +208,11 @@ steps, e.g. to check how much the results depend on the Monte Carlo draws;
 it recomputes every random step, transfer fits included.
 
 The Monte Carlo error of the intervals of bifactor and composite scales
-shrinks with `n_mc` (at the default, a few tenths of a T point in the middle
-of the range and more at the extremes); for final tables, a larger value
-such as 10000 is worth its computing time. `n_boot` plays the same role for
+shrinks with `n_mc`. The integrated interval takes `n_mc` draws under each
+of the `n_param_draws` parameter draws, and the score-conditional interval,
+which is computed once, takes as many draws as the integrated interval has
+in total. At the defaults, the limits of both vary by a few hundredths of a
+T point in the middle of the range and by more at the extremes. `n_boot` plays the same role for
 the norm bands: the default of 200 is meant for trying out a configuration,
 final norms should use 1000 or more.
 

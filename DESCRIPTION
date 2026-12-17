@@ -1,7 +1,7 @@
 Package: normpipe
 Type: Package
 Title: Population-Referenced Norms with Two Levels of Uncertainty
-Version: 1.1.0
+Version: 1.1.1
 Authors@R: c(
     person("Johannes", "Zimmermann", email = "jz@uni-kassel.de",
            role = c("aut", "cre")))

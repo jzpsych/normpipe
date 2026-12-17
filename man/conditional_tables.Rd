@@ -14,6 +14,7 @@ conditional_tables(
   inst,
   sum_scores = NULL,
   probs = inst$uncertainty$probs,
+  n_mc = NULL,
   ...
 )
 
@@ -28,6 +29,7 @@ integrated_intervals(
   T_grid = norm_grid(inst$norm_scale),
   clamp = inst$uncertainty$pctl_clamp,
   convention = inst$uncertainty$pctl_convention \%||\% "midpoint",
+  n_mc = NULL,
   ...
 )
 
@@ -52,8 +54,10 @@ scales.}
 
 \item{probs}{Lower and upper quantile of the interval.}
 
-\item{...}{Passed to the summed-score EAP computation (e.g. `gh_points`,
-`n_mc`).}
+\item{n_mc}{Monte Carlo draws per summed score for scales with several
+blocks; default from the instrument (see Details).}
+
+\item{...}{Passed to the summed-score EAP computation (e.g. `gh_points`).}
 
 \item{blocks_fun}{Function `function(models)` returning the block list for
 one parameter draw of the scale's model(s).}
@@ -98,17 +102,24 @@ there are parameter draws. Within a set the prior is the score
 distribution pooled over its draws, and the norm table that maps the
 posterior onto the norm scale is computed from every draw in turn, so
 that the mixture has one component per draw of the frame and carries the
-full variability of the norm values.
+full variability of the norm values. The limits of both intervals are
+interpolated within the latent grid and, for the integrated interval,
+within the grid of standard scores, so that they are not rounded to grid
+points.
 The resulting intervals contain both measurement error and the
 uncertainty of the norms.
 
 For a graded response scale the posterior per summed score is computed
 exactly. For scales with several blocks (bifactor and composite models)
 the posterior of the true score is a Monte Carlo approximation with
-`n_mc` draws per summed score (`uncertainty$n_mc`, default 1500; pass it
-through `...`). [run_norming()] runs both functions with a fixed seed per
-scale, so that their results are reproducible; called directly, they use
-the current random-number state.
+`n_mc` draws per summed score. `integrated_intervals()` takes
+`uncertainty$n_mc` draws (default 1500) under every parameter draw.
+`conditional_tables()` is computed once, at the point estimates, and
+takes as many draws as the integrated interval has in total
+(`uncertainty$n_mc` times `uncertainty$n_param_draws`), so that the limits
+of both intervals carry the same Monte Carlo error. [run_norming()] runs
+both functions with a fixed seed per scale, so that their results are
+reproducible; called directly, they use the current random-number state.
 
 `marginal_reliability()` returns the marginal reliability of the summed
 score in the reference population from the overall conditional table.

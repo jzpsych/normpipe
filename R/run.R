@@ -19,7 +19,7 @@
 # Bump an entry when the computation of that stage changes in a way that
 # makes results of earlier package versions outdated.
 CACHE_SCHEMA <- c(prepare = 1L, calibrate = 1L, frame = 1L, norms = 2L, continuous_norms = 1L,
-                  intervals_conditional = 3L, intervals_integrated = 3L)
+                  intervals_conditional = 4L, intervals_integrated = 4L)
 
 # The schema entries under the key format of normpipe 0.4.1 (legacy keys, see
 # legacy_unc())
@@ -619,18 +619,17 @@ stage_intervals_conditional <- function(ctx) {
     mods <- models_for(ctx, o)
     if (is.null(mods)) { ctx$say("intervals_conditional ", o, ": no item model, skipped"); next }
     s <- get_scale(inst, o)
+    # scales with several blocks: the number of Monte Carlo draws follows n_param_draws
     key <- cache_key(CACHE_SCHEMA[["intervals_conditional"]], norms_key(ctx, o), mods,
-                     inst$uncertainty["probs"], late_opts(inst, c("n_mc", "seed")))
-    # graded response scales are computed exactly (no Monte Carlo): their
-    # results of normpipe 0.4.1 stay valid
-    nk <- if (s$model == "grm") legacy_norms_key(ctx, o)
-    legacy <- if (!is.null(nk)) cache_key(CACHE_SCHEMA_041[["intervals_conditional"]], nk, mods, legacy_unc(inst))
-    get_cached(ctx, paste0("intervals_conditional_", o), key, legacy_key = legacy, function() {
+                     inst$uncertainty["probs"], late_opts(inst, c("n_mc", "seed")),
+                     if (s$model != "grm") inst$uncertainty["n_param_draws"])
+    # no legacy key: the limits are placed differently since 1.1.1
+    get_cached(ctx, paste0("intervals_conditional_", o), key, function() {
       nm <- get_cached(ctx, paste0("norms_", o), norms_key(ctx, o), legacy_key = legacy_norms_key(ctx, o),
                        function() norms_all_cells(draws_for(ctx, o), s, inst))
       fr <- draws_for(ctx, o); bl <- blocks_for(ctx, o, mods)
       out <- with_seed(step_seed(inst, paste0("intervals_conditional_", o)),
-                       conditional_tables(bl, s, fr, nm, inst, n_mc = mc_draws(inst)))
+                       conditional_tables(bl, s, fr, nm, inst))
       ctx$say("intervals_conditional ", o, " done"); out
     })
   }
@@ -658,7 +657,7 @@ stage_intervals_integrated <- function(ctx) {
           comp <- map(mods, \(m) draw_model_params(m, n_param))
           map(seq_len(n_param), \(r) map(comp, \(d) d[[r]]))
         } else draw_model_params(mods, n_param)
-        integrated_intervals(\(m) blocks_for(ctx, o, m), draws, s, fr, inst, n_mc = mc_draws(inst))
+        integrated_intervals(\(m) blocks_for(ctx, o, m), draws, s, fr, inst)
       })
       ctx$say("intervals_integrated ", o, ": ", round(difftime(Sys.time(), t0, units = "mins"), 1), " min"); out
     })

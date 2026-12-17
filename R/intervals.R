@@ -15,6 +15,11 @@
 # every single draw of the set gives one norm table. The T posteriors under
 # all norm tables are mixed on a common T grid, so that the mixture has one
 # component per draw of the frame.
+#
+# Both intervals place their limits in the same way: a posterior on the latent
+# grid is a set of masses per grid cell, its cumulated mass is reached at the
+# upper edge of a cell, and quantiles are interpolated linearly in between
+# (grid_quantile, grid_upper_edges in irt.R).
 # ==============================================================================
 
 #' Population prior on the latent grid from a weighted score distribution
@@ -104,17 +109,24 @@ norm_table_of_cell <- function(nm, key, inst) {
 #' distribution pooled over its draws, and the norm table that maps the
 #' posterior onto the norm scale is computed from every draw in turn, so
 #' that the mixture has one component per draw of the frame and carries the
-#' full variability of the norm values.
+#' full variability of the norm values. The limits of both intervals are
+#' interpolated within the latent grid and, for the integrated interval,
+#' within the grid of standard scores, so that they are not rounded to grid
+#' points.
 #' The resulting intervals contain both measurement error and the
 #' uncertainty of the norms.
 #'
 #' For a graded response scale the posterior per summed score is computed
 #' exactly. For scales with several blocks (bifactor and composite models)
 #' the posterior of the true score is a Monte Carlo approximation with
-#' `n_mc` draws per summed score (`uncertainty$n_mc`, default 1500; pass it
-#' through `...`). [run_norming()] runs both functions with a fixed seed per
-#' scale, so that their results are reproducible; called directly, they use
-#' the current random-number state.
+#' `n_mc` draws per summed score. `integrated_intervals()` takes
+#' `uncertainty$n_mc` draws (default 1500) under every parameter draw.
+#' `conditional_tables()` is computed once, at the point estimates, and
+#' takes as many draws as the integrated interval has in total
+#' (`uncertainty$n_mc` times `uncertainty$n_param_draws`), so that the limits
+#' of both intervals carry the same Monte Carlo error. [run_norming()] runs
+#' both functions with a fixed seed per scale, so that their results are
+#' reproducible; called directly, they use the current random-number state.
 #'
 #' `marginal_reliability()` returns the marginal reliability of the summed
 #' score in the reference population from the overall conditional table.
@@ -130,8 +142,9 @@ norm_table_of_cell <- function(nm, key, inst) {
 #'   default all attainable sums, or about 61 evenly spaced ones for long
 #'   scales.
 #' @param probs Lower and upper quantile of the interval.
-#' @param ... Passed to the summed-score EAP computation (e.g. `gh_points`,
-#'   `n_mc`).
+#' @param n_mc Monte Carlo draws per summed score for scales with several
+#'   blocks; default from the instrument (see Details).
+#' @param ... Passed to the summed-score EAP computation (e.g. `gh_points`).
 #' @return `conditional_tables()`: named list (one element per cell key,
 #'   `"overall"` last) of tibbles with `sum_score`, `raw`, `theta_eap`,
 #'   `theta_lo`, `theta_hi`, `tau_eap`, `tau_sd`, `p_marg`, `T_eap`, `T_lo`,
@@ -142,8 +155,10 @@ norm_table_of_cell <- function(nm, key, inst) {
 #' parts of the result are kept; later versions only add to them.
 #' @export
 conditional_tables <- function(blocks, s, fr, nm, inst, sum_scores = NULL,
-                               probs = inst$uncertainty$probs, ...) {
+                               probs = inst$uncertainty$probs,
+                               n_mc = NULL, ...) {
   nm <- norm_internal(nm, inst)
+  n_mc <- n_mc %||% mc_draws_conditional(inst)
   esc <- expected_score_curve(blocks, s)
   gh <- statmod::gauss.quad.prob(21, "normal")
   prep <- map(blocks, block_prep, grid = esc$theta, gh = gh)
@@ -153,7 +168,7 @@ conditional_tables <- function(blocks, s, fr, nm, inst, sum_scores = NULL,
     ntab <- norm_table_of_cell(nm, key, inst)
     prw <- score_dist_to_theta_prior(sub$score, sub$weight, esc, s$step)
     tab <- eapsum_table(blocks, s, esc$theta, prw, sum_scores = sum_scores,
-                        probs = probs, prep = prep, ...)
+                        probs = probs, prep = prep, n_mc = n_mc, ...)
     Tmap <- make_Tmap(esc, ntab)
     tab %>% mutate(T_eap = Tmap(.data$theta_eap), T_lo = Tmap(.data$theta_lo),
                    T_hi = Tmap(.data$theta_hi))
@@ -177,7 +192,9 @@ integrated_intervals <- function(blocks_fun, model_draws, s, fr, inst,
                                  sum_scores = NULL, probs = inst$uncertainty$probs,
                                  T_grid = norm_grid(inst$norm_scale),
                                  clamp = inst$uncertainty$pctl_clamp,
-                                 convention = inst$uncertainty$pctl_convention %||% "midpoint", ...) {
+                                 convention = inst$uncertainty$pctl_convention %||% "midpoint",
+                                 n_mc = NULL, ...) {
+  n_mc <- n_mc %||% mc_draws(inst)
   n_param <- length(model_draws)
   sum_scores <- sum_scores %||% eap_sum_rows(s)
   draw_ids <- sort(unique(fr$.draw))
@@ -196,13 +213,14 @@ integrated_intervals <- function(blocks_fun, model_draws, s, fr, inst,
       # prior: the draws of the set pooled; posterior of the trait per summed score
       pw <- score_dist_to_theta_prior(sub$score, sub$weight, esc, s$step)
       ep <- eapsum_table(bl, s, esc$theta, pw, sum_scores = sum_scores,
-                         return_posterior = TRUE, prep = prep, ...)
+                         return_posterior = TRUE, prep = prep, n_mc = n_mc, ...)
       cdf <- apply(ep$post, 2, cumsum)
       # norm table: one per draw of the set, each a component of the mixture
       for (one in split(sub, sub$.draw)) {
         p <- wecdf_at(one$score, one$weight, s$grid, convention)
         Tmap <- make_Tmap(esc, tibble(raw = s$grid, T = pctl_to_norm(p, clamp, inst$norm_scale)))
-        T_theta <- Tmap(ep$theta)
+        # the cumulated posterior belongs to the upper edges of the grid cells
+        T_theta <- Tmap(grid_upper_edges(ep$theta))
         for (j in seq_along(sum_scores))
           acc[[key]][, j] <- acc[[key]][, j] +
             approx(x = T_theta, y = cdf[, j], xout = T_grid,
@@ -214,11 +232,20 @@ integrated_intervals <- function(blocks_fun, model_draws, s, fr, inst,
   out <- imap(acc, \(A, key) map_dfr(seq_along(sum_scores), \(j) {
     mix <- A[, j] / n_comp[[key]]
     tibble(sum_score = sum_scores[j], raw = sum_to_raw(sum_scores[j], s),
-           T_eap = sum(head(T_grid, -1) * diff(mix)) + T_grid[1] * mix[1],
-           T_lo = T_grid[which.max(mix >= probs[1])],
-           T_hi = T_grid[which.max(mix >= probs[2])])
+           T_eap = sum((head(T_grid, -1) + tail(T_grid, -1)) / 2 * diff(mix)) + T_grid[1] * mix[1],
+           T_lo = mixture_quantile(T_grid, mix, probs[1]),
+           T_hi = mixture_quantile(T_grid, mix, probs[2]))
   }))
   norm_public(out, inst)
+}
+
+#' Quantile of a distribution function tabulated on a grid, linear between
+#' the grid points
+#' @noRd
+mixture_quantile <- function(grid, cdf, p) {
+  i <- which.max(cdf >= p)
+  if (i == 1L || cdf[i] < p) return(grid[i])
+  grid[i - 1] + (p - cdf[i - 1]) / (cdf[i] - cdf[i - 1]) * (grid[i] - grid[i - 1])
 }
 
 #' @rdname conditional_tables

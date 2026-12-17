@@ -200,6 +200,19 @@ resolved_engine <- function(inst, engine = inst$measurement$engine %||% "auto") 
 #' @noRd
 mc_draws <- function(inst) as.integer(inst$uncertainty$n_mc %||% 1500L)
 
+#' Monte Carlo draws per summed score of the score-conditional interval
+#'
+#' The integrated interval draws `n_mc` true scores under every parameter
+#' draw, the score-conditional interval is computed once, at the point
+#' estimates. It takes as many draws as the integrated interval has in total,
+#' so that the limits of both carry the same Monte Carlo error.
+#' @noRd
+mc_draws_conditional <- function(inst) mc_draws(inst) * as.integer(inst$uncertainty$n_param_draws %||% 50L)
+
+# Monte Carlo draws that are sampled at a time (bounds the memory of the
+# sampler; up to this number, the draws are those of one call)
+MC_PORTION <- 50000L
+
 fit_with_mirt <- function(dat, K, values, spec, ncycles, constrain_blocks = FALSE) {
   if (!requireNamespace("mirt", quietly = TRUE)) stop("mirt is not installed.")
   n <- ncol(dat)
@@ -653,8 +666,8 @@ eapsum_table <- function(blocks, s, prior_theta, prior_w, sum_scores = NULL,
       tibble(sum_score = sc, raw = sum_to_raw(sc, s),
              theta_eap = sum(prior_theta * p),
              theta_sd = sqrt(sum((prior_theta - sum(prior_theta * p))^2 * p)),
-             theta_lo = prior_theta[which.max(cdf >= probs[1])],
-             theta_hi = prior_theta[which.max(cdf >= probs[2])],
+             theta_lo = grid_quantile(prior_theta, cdf, probs[1]),
+             theta_hi = grid_quantile(prior_theta, cdf, probs[2]),
              tau_eap = tau_eap, tau_sd = sqrt(sum((tau_theta - tau_eap)^2 * p)),
              p_marg = p_marg[sc + 1])
     }))
@@ -665,7 +678,7 @@ eapsum_table <- function(blocks, s, prior_theta, prior_w, sum_scores = NULL,
     rs <- rowSums(W); W[rs <= 0, 1] <- 1; rs <- rowSums(W)
     rowSums(cum_mat(W) < runif(nrow(W)) * rs)
   }
-  sample_tau <- function(sc) {
+  sample_tau <- function(sc, n_mc) {
     gs <- sample.int(G, n_mc, replace = TRUE, prob = post_g[, sc + 1])
     rem <- rep(sc, n_mc); tau_r <- numeric(n_mc)
     for (b in seq_len(nb)) {
@@ -692,13 +705,15 @@ eapsum_table <- function(blocks, s, prior_theta, prior_w, sum_scores = NULL,
     post <- matrix(0, G, length(sum_scores))
     brk <- c(-Inf, (prior_theta[-1] + prior_theta[-G]) / 2, Inf)
     for (j in seq_along(sum_scores)) {
-      pt <- pseudo_theta(sample_tau(sum_scores[j]))
+      pt <- pseudo_theta(sample_tau(sum_scores[j], n_mc))
       post[, j] <- tabulate(findInterval(pt, brk), nbins = G) / n_mc
     }
     return(list(sum_scores = sum_scores, raw = raw, theta = prior_theta, post = post))
   }
+  # in portions, so that the memory does not grow with n_mc
+  portions <- rep(c(MC_PORTION, n_mc %% MC_PORTION), c(n_mc %/% MC_PORTION, n_mc %% MC_PORTION > 0))
   map_dfr(sum_scores, \(sc) {
-    tau_r <- sample_tau(sc)
+    tau_r <- unlist(lapply(portions, \(n) sample_tau(sc, n)), use.names = FALSE)
     qs <- quantile(tau_r, probs)
     tibble(sum_score = sc, raw = sum_to_raw(sc, s),
            theta_eap = pseudo_theta(mean(tau_r)),
@@ -706,6 +721,29 @@ eapsum_table <- function(blocks, s, prior_theta, prior_w, sum_scores = NULL,
            theta_lo = pseudo_theta(qs[1]), theta_hi = pseudo_theta(qs[2]),
            tau_eap = mean(tau_r), tau_sd = sd(tau_r), p_marg = p_marg[sc + 1])
   })
+}
+
+#' Upper edges of the cells of a grid
+#'
+#' A distribution on a grid is a set of masses, one per grid point, and every
+#' grid point stands for the cell around it (bounded by the midpoints to its
+#' neighbours). The cumulated mass up to a grid point is therefore reached at
+#' the upper edge of its cell and not at the grid point itself.
+#' @noRd
+grid_upper_edges <- function(grid) {
+  n <- length(grid)
+  c((grid[-1] + grid[-n]) / 2, grid[n] + (grid[n] - grid[n - 1]) / 2)
+}
+
+#' Quantile of a distribution given as masses on a grid
+#'
+#' `cdf` are the cumulated masses at the grid points. They are placed at the
+#' upper edges of the cells ([grid_upper_edges()]) and interpolated linearly
+#' in between, so that the quantile is not rounded to a grid point.
+#' @noRd
+grid_quantile <- function(grid, cdf, p) {
+  lower <- grid[1] - (grid[2] - grid[1]) / 2
+  approx(x = c(0, cdf), y = c(lower, grid_upper_edges(grid)), xout = p, rule = 2, ties = "ordered")$y
 }
 
 #' Summed scores at which a long scale is tabulated: all attainable sums when
